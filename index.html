@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>题目二 · 页面置换策略与缺页现象验证 | 交互演示与比较</title>
+<style>
+  :root{
+    --bg:#f4f7fb; --card:#ffffff; --line:#e2e8f2; --text:#172033; --muted:#657089;
+    --navy:#101b31; --navy2:#1c3157; --accent:#1f6feb; --accent2:#10a37f;
+    --fault:#c0392b; --fault-bg:#fff2f0; --hit:#17845a; --hit-bg:#eaf8f1;
+    --warn:#b45309; --warn-bg:#fff7e6; --chip:#eef3fb;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font:14.5px/1.65 "Microsoft YaHei","PingFang SC","Noto Sans CJK SC",system-ui,sans-serif;}
+  header{background:radial-gradient(1200px 360px at 15% -20%,#264a86 0,transparent 55%),
+          linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;padding:26px 0 22px;}
+  .wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+  .kicker{display:inline-flex;align-items:center;gap:8px;font-size:12px;letter-spacing:.08em;
+          color:#b8c9e8;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);
+          padding:4px 10px;border-radius:999px}
+  .kicker::before{content:"";width:7px;height:7px;border-radius:50%;background:#5ee0b7;box-shadow:0 0 10px #5ee0b7}
+  header h1{margin:12px 0 6px;font-size:27px;line-height:1.3;font-weight:700;letter-spacing:.01em}
+  header .sub{margin:0;color:#c9d6ec;font-size:14px;max-width:900px}
+  .meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .meta span{font-size:12px;color:#d8e4f8;background:rgba(255,255,255,.09);
+             border:1px solid rgba(255,255,255,.14);padding:4px 9px;border-radius:6px}
+  main{padding:20px 0 50px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;
+        padding:18px 20px;margin-bottom:16px;box-shadow:0 8px 28px rgba(18,38,70,.04)}
+  .card h2{margin:0 0 14px;font-size:16px;font-weight:700;display:flex;align-items:center;gap:10px}
+  .card h2 .no{font:700 12px/1 Consolas,monospace;color:#fff;background:var(--accent);
+               padding:5px 7px;border-radius:7px;letter-spacing:.04em}
+  .card h2 small{font-weight:400;color:var(--muted);font-size:12px;margin-left:auto;text-align:right}
+  label{font-size:12.5px;color:var(--muted)}
+  textarea,select,input[type=number]{font:14px/1.55 Consolas,"Courier New",monospace;
+      padding:8px 10px;border:1px solid #cfdaea;border-radius:8px;background:#fff;color:var(--text)}
+  textarea{width:100%;min-height:58px;resize:vertical;letter-spacing:.02em}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .field{display:flex;flex-direction:column;gap:5px}
+  .field.grow{flex:1;min-width:280px}
+  .inline{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+  button{font:14px/1 "Microsoft YaHei",sans-serif;padding:9px 14px;border-radius:8px;
+         border:1px solid #d4deed;background:#fff;color:var(--text);cursor:pointer;transition:.15s}
+  button:hover{border-color:#aebdd6;box-shadow:0 3px 10px rgba(20,50,100,.08)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.primary:hover{background:#155bc9}
+  button.teal{background:var(--accent2);border-color:var(--accent2);color:#fff}
+  button.ghost{background:#f3f6fb}
+  button:focus-visible{outline:3px solid #a9c6ff;outline-offset:2px}
+  .presets{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .presets button{font-size:12.5px;padding:7px 10px;background:#f7f9fd}
+  .presets button:hover{background:#edf4ff;border-color:#9fc0f5}
+  .presets .cat{font-size:11px;color:var(--muted);align-self:center;margin-right:2px}
+  .desc{margin-top:10px;padding:8px 11px;border-radius:8px;background:#f2f7ff;
+        border:1px solid #d9e7fb;color:#2f4b75;font-size:12.5px}
+  .msg{font-size:12.5px;color:var(--muted);min-height:20px}
+  .msg.err{color:var(--fault)}
+  .stats{display:grid;grid-template-columns:repeat(6,minmax(120px,1fr));gap:10px}
+  .stat{background:#f7f9fd;border:1px solid #e7edf7;border-radius:10px;padding:10px 12px}
+  .stat span{display:block;font-size:11.5px;color:var(--muted)}
+  .stat b{display:block;font-size:23px;line-height:1.25;font-variant-numeric:tabular-nums}
+  .stat b.fault{color:var(--fault)} .stat b.hit{color:var(--hit)}
+  .banner{margin:14px 0 10px;padding:10px 13px;border-radius:10px;border:1px solid #f0dcae;
+          background:var(--warn-bg);color:#77470a;font-size:13.5px}
+  .banner.hit{background:var(--hit-bg);border-color:#bfe6d1;color:#1b6a49}
+  .banner.empty{background:#f5f8fd;border-color:#dce7f7;color:var(--muted)}
+  .banner b{font-weight:700}
+  .frames{display:grid;grid-template-columns:repeat(auto-fit,minmax(122px,1fr));gap:10px;margin-top:10px}
+  .frame{position:relative;border:1px solid #dbe5f3;background:#fbfdff;border-radius:11px;
+         padding:11px 12px;min-height:80px}
+  .frame .slot{font-size:11px;color:var(--muted)}
+  .frame .page{font:700 22px/1.25 Consolas,monospace;margin-top:4px}
+  .frame .page.empty{color:#b3bfd2;font-size:17px;font-weight:400}
+  .frame .ref{position:absolute;right:9px;bottom:8px;font-size:11px;color:var(--muted);
+              background:#eef4ff;border:1px solid #d8e5fa;border-radius:999px;padding:1px 7px}
+  .frame.ptr{border-color:#f1b65a;background:#fffaf0;box-shadow:0 0 0 2px rgba(241,182,90,.16)}
+  .frame .ptr-tag{position:absolute;left:9px;bottom:8px;font-size:11px;color:#9a5a00;font-weight:700}
+  .grid2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px}
+  table{border-collapse:separate;border-spacing:0;width:100%;font-size:12.6px;
+        border:1px solid #e0e8f4;border-radius:10px;overflow:hidden}
+  th,td{border-bottom:1px solid #e8eef8;padding:7px 8px;text-align:center;
+        font-variant-numeric:tabular-nums}
+  th{background:#f4f7fc;color:#36455e;font-weight:700;white-space:nowrap;position:sticky;top:0;z-index:2}
+  tr:last-child td{border-bottom:0}
+  td.mono{font-family:Consolas,monospace}
+  td.res-hit{color:var(--hit);font-weight:700;background:var(--hit-bg)}
+  td.res-fault{color:var(--fault);font-weight:700;background:var(--fault-bg)}
+  tr.fault td{background:#fffafa}
+  tr.hit td{background:#f8fffb}
+  tr.current td{box-shadow:inset 0 2px 0 #ffd166,inset 0 -2px 0 #ffd166}
+  tr.pending td{color:#c1cad8}
+  .scroll{max-height:520px;overflow:auto;border-radius:10px}
+  .scroll table{border:0;border-radius:0}
+  .note{font-size:12px;color:var(--muted);margin-top:9px}
+  .table-mini td,.table-mini th{padding:8px 7px}
+  .badge{display:inline-block;font-size:10.5px;line-height:1;padding:3px 5px;border-radius:999px;
+         background:#eef4ff;color:#2e5c9f;vertical-align:middle;margin-left:4px}
+  .badge.min{background:#e7f8ef;color:#176b4b}
+  .badge.up{background:#fdecea;color:#b42318;margin-left:2px}
+  .badge.cur{background:#e7f0ff;color:#1a5bc4}
+  .legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:9px;font-size:11.5px;color:var(--muted)}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+  .dot.a{background:#f1b65a}.dot.b{background:#e05a4f}.dot.c{background:#2e9e73}
+  .matrix td{min-width:92px}
+  .matrix td.cell{line-height:1.45}
+  .matrix td.cell b{display:block;font-size:15px}
+  .matrix td.cell span{font-size:11px;color:var(--muted)}
+  .matrix td.sel{box-shadow:inset 0 0 0 2px #9dbbf5}
+  .matrix tr.cur td{background:#f8fbff}
+  .anomaly-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+  .anomaly{border:1px solid #e1e9f5;border-radius:10px;padding:9px 11px;font-size:12.3px;background:#fbfdff}
+  .anomaly strong{font-family:Consolas,monospace}
+  .anomaly.bad{border-color:#f1c1bb;background:#fff7f6}
+  .anomaly.ok{border-color:#c5e8d5;background:#f8fffb}
+  .rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .rule{border:1px solid #e1e9f5;border-radius:10px;padding:10px 12px;background:#fbfdff;font-size:12.3px}
+  .rule h3{margin:0 0 4px;font-size:13px}
+  .rule .tag{font-size:11px;color:var(--muted)}
+  footer{color:var(--muted);font-size:12px;padding:0 0 34px}
+  footer code{background:#eef3fb;border:1px solid #dde8f7;border-radius:5px;padding:1px 5px;font-family:Consolas,monospace}
+  @media(max-width:1000px){
+    .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .grid2{grid-template-columns:1fr}
+    .anomaly-grid,.rules{grid-template-columns:1fr}
+  }
+  @media(max-width:620px){
+    header h1{font-size:21px}
+    .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .card{padding:14px}
+    .card h2 small{display:none}
+    .table-wrap{overflow-x:auto}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <span class="kicker">操作系统原理课内实践 · 题目二</span>
+    <h1>页面置换策略与缺页现象验证</h1>
+    <p class="sub">给程序更多页框，缺页次数是否一定减少？FIFO / LRU / Clock 在相同输入上的逐步轨迹与比较。</p>
+    <div class="meta">
+      <span>证据类型：离散程序模拟（非真实内核运行记录）</span>
+      <span>单进程 · 页框初始为空 · 页框数 2～5</span>
+      <span>成员五：演示网页 / 比较表 / 部署 / 答辩 PPT</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card">
+    <h2><span class="no">01</span>输入与运行 <small>页号非负整数，空格 / 逗号 / 中文逗号分隔；序列长度 ≤ 30</small></h2>
+    <div class="field">
+      <label for="seq">访问序列</label>
+      <textarea id="seq" spellcheck="false">1 2 3 4 1 2 5 1 2 3 4 5</textarea>
+    </div>
+    <div class="inline" style="margin-top:10px">
+      <div class="field"><label for="frames">页框数</label>
+        <select id="frames">
+          <option value="2">2</option>
+          <option value="3" selected>3</option>
+          <option value="4">4</option>
+          <option value="5">5</option>
+        </select>
+      </div>
+      <div class="field"><label for="algo">当前算法</label>
+        <select id="algo">
+          <option value="fifo" selected>FIFO</option>
+          <option value="lru">LRU</option>
+          <option value="clock">Clock</option>
+        </select>
+      </div>
+      <button class="primary" id="btnRun">运行全部</button>
+      <button id="btnStep">单步</button>
+      <button class="ghost" id="btnReset">重置</button>
+      <button class="ghost" id="btnSave">保存输入与结果</button>
+      <button class="ghost" id="btnLoad">读取上次</button>
+      <button class="ghost" id="btnExport">导出结果 JSON</button>
+    </div>
+    <div class="presets">
+      <span class="cat">三类序列</span>
+      <button data-case="cyclic">循环访问 cyclic</button>
+      <button data-case="local">局部集中访问 local</button>
+      <button data-case="scan">局部夹杂一次次扫描 scan</button>
+      <span class="cat" style="margin-left:6px">重点案例</span>
+      <button data-case="belady3">Belady 3 页框</button>
+      <button data-case="belady4">Belady 4 页框</button>
+      <button data-case="short12">手推短例 short12</button>
+      <button data-case="fifoWin">FIFO 优于 LRU 反例</button>
+    </div>
+    <div class="desc" id="caseDesc"></div>
+    <div class="msg" id="msg"></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="no">02</span>当前运行 <small id="stateHint"></small></h2>
+    <div class="stats" id="stats"></div>
+    <div id="banner"></div>
+    <div class="frames" id="frameCards"></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card" style="margin-bottom:0;min-width:0">
+      <h2><span class="no">03</span>逐次访问轨迹 <small id="traceHint">命中 / 缺页 / 被淘汰页 / 访问后页框</small></h2>
+      <div class="scroll" id="traceWrap"><table id="trace"></table></div>
+    </section>
+    <section class="card" style="margin-bottom:0;min-width:0">
+      <h2><span class="no">04</span>同输入三算法比较 <small id="compareHint"></small></h2>
+      <div class="table-wrap"><table id="compare" class="table-mini"></table></div>
+      <div class="note">缺页率 = 缺页次数 ÷ 总访问次数。三算法使用同一序列、同一页框数，只改变置换规则。</div>
+      <div id="anomalyCards" class="anomaly-grid"></div>
+      <div class="legend">
+        <span><i class="dot a"></i>当前算法</span>
+        <span><i class="dot b"></i>缺页较多 / 异常上升</span>
+        <span><i class="dot c"></i>该页框数下缺页最少</span>
+      </div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:16px">
+    <h2><span class="no">05</span>页框数 × 算法：缺页次数与缺页率 <small>同一序列扫描 2～5 个页框，检查“页框越多缺页越少”</small></h2>
+    <div class="table-wrap"><table id="matrix" class="matrix"></table></div>
+    <div class="note" id="matrixNote"></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="no">06</span>规则与证据 <small>本页所有数字由浏览器现场计算</small></h2>
+    <div class="rules">
+      <div class="rule">
+        <h3>FIFO</h3>
+        <div class="tag">只使用装入先后</div>
+        队列按装入时间排序，队首最早装入；命中不改变队列；缺页且满框时淘汰队首。
+      </div>
+      <div class="rule">
+        <h3>LRU</h3>
+        <div class="tag">使用最近一次访问</div>
+        命中把该页移到 MRU 端；缺页且满框时淘汰 LRU 端（最久未访问），新页放在 MRU 端。
+      </div>
+      <div class="rule">
+        <h3>Clock</h3>
+        <div class="tag">1 位引用位 + 指针</div>
+        初始指针 0；命中置引用位 1；缺页有空槽按最小槽装入、指针不动；满框时从指针扫描：1 清 0 并前移，0 替换并前移。
+      </div>
+    </div>
+    <div class="note">页框初始为空；不考虑 I/O、页表、预取与时钟开销。预置案例与成员四《三类序列设计与手工推演》v1.0 的序列一致；Belady 序列与成员一一致：3 页框 9 次、4 页框 10 次，首次命中/缺页差异在第 5 次访问。</div>
+  </section>
+</main>
+
+<footer class="wrap">
+  题目二 · 页面置换策略与缺页现象验证　｜　成员五演示网页　｜　证据类型：离散程序模拟（不是真实内核缺页中断记录）。<br>
+  复现与部署说明见仓库 <code>README.md</code>；独立核对见 <code>docs/evidence_check.md</code>。
+</footer>
+
+<script>
+"use strict";
+
+/* ================= 1. 模拟内核 ================= */
+function simulate(seq, nFrames, algo) {
+  const frames = new Array(nFrames).fill(null); // {page, ref} or null
+  let order = [];  // FIFO: 装入顺序；LRU: 最近使用顺序（队尾最新）
+  let ptr = 0;     // Clock 指针，初始 0
+  const steps = [];
+  let faults = 0;
+
+  for (let i = 0; i < seq.length; i++) {
+    const page = seq[i];
+    let slot = frames.findIndex(f => f !== null && f.page === page);
+    const hit = slot >= 0;
+    let evicted = null;
+    let scans = 0;
+
+    if (hit) {
+      if (algo === "lru") {
+        order = order.filter(k => k !== slot);
+        order.push(slot);
+      } else if (algo === "clock") {
+        frames[slot].ref = 1;
+      }
+    } else {
+      faults++;
+      const empty = frames.findIndex(f => f === null);
+      if (empty >= 0) {
+        slot = empty;
+        frames[slot] = { page: page, ref: 1 };
+        if (algo !== "clock") order.push(slot);
+      } else if (algo === "fifo" || algo === "lru") {
+        slot = order.shift();
+        evicted = frames[slot].page;
+        frames[slot] = { page: page, ref: 1 };
+        order.push(slot);
+      } else { // Clock
+        while (true) {
+          scans++;
+          if (frames[ptr].ref === 0) {
+            slot = ptr;
+            evicted = frames[ptr].page;
+            frames[ptr] = { page: page, ref: 1 };
+            ptr = (ptr + 1) % nFrames;
+            break;
+          }
+          frames[ptr].ref = 0;
+          ptr = (ptr + 1) % nFrames;
+        }
+      }
+    }
+
+    steps.push({
+      no: i + 1,
+      page: page,
+      hit: hit,
+      evicted: evicted,
+      frames: frames.map(f => (f ? f.page : null)),
+      refs: frames.map(f => (f ? f.ref : null)),
+      ptr: algo === "clock" ? ptr : null,
+      scans: algo === "clock" ? scans : null,
+      order: order.slice()
+    });
+  }
+  return { steps: steps, faults: faults };
+}
+
+/* ================= 2. 输入、案例 ================= */
+const ALGO_NAME = { fifo: "FIFO", lru: "LRU", clock: "Clock" };
+const FRAME_LIST = [2, 3, 4, 5];
+
+const CASES = {
+  belady3: {
+    seq: "1 2 3 4 1 2 5 1 2 3 4 5", frames: 3, algo: "fifo",
+    desc: "Belady 异常：同一 12 次序列，3 页框 9 次缺页、4 页框 10 次；第 4 次访问后页框内容开始分叉，第 5 次命中/缺页结果首次不同（页 1）。"
+  },
+  belady4: {
+    seq: "1 2 3 4 1 2 5 1 2 3 4 5", frames: 4, algo: "fifo",
+    desc: "Belady 异常的 4 页框侧：缺页反而增加到 10 次。对照 3 页框，固定输入只改变页框数。"
+  },
+  cyclic: {
+    seq: "1 2 3 4 1 2 3 4 1 2 3 4 1 2 3 4 1 2 3 4 1 2 3 4", frames: 3, algo: "fifo",
+    desc: "循环访问：4 页循环 6 轮。页框 < 4 时三算法每步都缺页；页框达到 4 后工作集常驻，三算法都只缺页 4 次。"
+  },
+  local: {
+    seq: "0 1 2 2 0 1 2 1 0 0 1 3 3 1 0 1", frames: 3, algo: "fifo",
+    desc: "局部集中访问：热集 {0,1,2} 反复命中后插入页 3。3 页框下 FIFO 6 / LRU 4 / Clock 5，显示“命中是否更新信息”的差别。"
+  },
+  scan: {
+    seq: "0 1 2 0 1 2 3 0 1 2 0 4 1 2 0", frames: 3, algo: "fifo",
+    desc: "局部访问夹杂一次性扫描：页 3、4 各只出现一次且不再重用。3 页框下 FIFO 9 / LRU 11 / Clock 10，排序反转；4 页框下 LRU 5 最少。"
+  },
+  short12: {
+    seq: "0 1 2 0 1 1 3 1 0 1 3 1", frames: 3, algo: "fifo",
+    desc: "手推短例：12 次访问、3 页框，FIFO 6 / LRU 4 / Clock 5；手推与程序并排 144/144 字段一致，Clock 第 7 步扫描 4 次、第 9 步扫描 2 次。"
+  },
+  fifoWin: {
+    seq: "3 2 3 1 3 0 2 1 3 0", frames: 3, algo: "fifo",
+    desc: "“LRU 任何序列都优于 FIFO”的反例：3 页框下 FIFO 5 次、LRU 8 次。只说明 LRU 不是无条件占优，不表示 FIFO 普遍更好。"
+  }
+};
+
+function parseSequence(text) {
+  const trimmed = text.trim();
+  if (!trimmed) throw new Error("请输入访问序列。");
+  const tokens = trimmed.split(/[\s,，、;；]+/).filter(Boolean);
+  const seq = [];
+  for (const t of tokens) {
+    if (!/^\d+$/.test(t)) throw new Error("页号必须是非负整数，发现非法输入：“" + t + "”。");
+    const v = Number(t);
+    if (!Number.isSafeInteger(v)) throw new Error("页号过大，无法模拟。");
+    seq.push(v);
+  }
+  if (seq.length > 30) throw new Error("任务范围是每条序列不超过 30 次访问；当前为 " + seq.length + " 次，请缩短后再运行。");
+  return seq;
+}
+
+function readInput() {
+  const seq = parseSequence(document.getElementById("seq").value);
+  const nFrames = parseInt(document.getElementById("frames").value, 10);
+  const algo = document.getElementById("algo").value;
+  if (!(nFrames >= 2 && nFrames <= 5)) throw new Error("页框数必须在 2～5 之间。");
+  if (!ALGO_NAME[algo]) throw new Error("未知算法。");
+  return { seq: seq, nFrames: nFrames, algo: algo };
+}
+
+/* ================= 3. 状态与渲染 ================= */
+const $ = id => document.getElementById(id);
+let state = { seq: [], nFrames: 3, algo: "fifo", steps: [], faults: 0, cursor: 0, caseId: "belady3" };
+let currentCaseId = "belady3";
+
+function notice(text, isError) {
+  const m = $("msg");
+  m.textContent = text || "";
+  m.className = "msg" + (isError ? " err" : "");
+}
+
+function stateKey(seq, nFrames, algo) {
+  return seq.join(",") + "|" + nFrames + "|" + algo;
+}
+
+function ensureState(seq, nFrames, algo) {
+  if (stateKey(state.seq, state.nFrames, state.algo) !== stateKey(seq, nFrames, algo) || !state.steps.length) {
+    const r = simulate(seq, nFrames, algo);
+    state = { seq: seq, nFrames: nFrames, algo: algo, steps: r.steps, faults: r.faults, cursor: 0 };
+  }
+}
+
+function runAll() {
+  try {
+    const { seq, nFrames, algo } = readInput();
+    ensureState(seq, nFrames, algo);
+    state.cursor = seq.length;
+    notice("");
+    render();
+  } catch (e) {
+    notice(e.message, true);
+  }
+}
+
+function resetRun() {
+  try {
+    const { seq, nFrames, algo } = readInput();
+    const r = simulate(seq, nFrames, algo);
+    state = { seq: seq, nFrames: nFrames, algo: algo, steps: r.steps, faults: r.faults, cursor: 0 };
+    notice("已重置到第 0 次访问；点击“单步”逐步执行，或“运行全部”一次完成。");
+    render();
+  } catch (e) {
+    notice(e.message, true);
+  }
+}
+
+function stepOnce() {
+  try {
+    const { seq, nFrames, algo } = readInput();
+    ensureState(seq, nFrames, algo);
+    if (state.cursor >= seq.length) {
+      state.cursor = 0;
+      notice("已回到开头，继续单步。");
+    }
+    state.cursor++;
+    if (!notice.textContent || notice.textContent.startsWith("已回到")) { /* keep */ }
+    render();
+  } catch (e) {
+    notice(e.message, true);
+  }
+}
+
+function loadCase(id) {
+  const c = CASES[id];
+  if (!c) return;
+  currentCaseId = id;
+  state.caseId = id;
+  $("seq").value = c.seq;
+  $("frames").value = String(c.frames);
+  $("algo").value = c.algo;
+  $("caseDesc").textContent = c.desc;
+  runAll();
+  notice("已载入案例：" + id + "。");
+}
+
+function render() {
+  const { seq, nFrames, algo, steps, cursor } = state;
+  const done = steps.slice(0, cursor);
+  const faultsSoFar = done.filter(s => !s.hit).length;
+  const hitsSoFar = done.length - faultsSoFar;
+  const fullRate = (state.faults / seq.length * 100).toFixed(2);
+
+  $("stateHint").textContent = `${ALGO_NAME[algo]} · 页框 ${nFrames} · 序列 ${seq.length} 次访问 · 已执行 ${cursor}/${seq.length}`;
+
+  const rate = cursor > 0 ? (faultsSoFar / cursor * 100).toFixed(2) + "%" : "—";
+  $("stats").innerHTML = `
+    <div class="stat"><span>已执行访问</span><b>${cursor}<small style="font-size:12px;color:var(--muted)">/${seq.length}</small></b></div>
+    <div class="stat"><span>缺页（已执行部分）</span><b class="fault">${faultsSoFar}</b></div>
+    <div class="stat"><span>命中（已执行部分）</span><b class="hit">${hitsSoFar}</b></div>
+    <div class="stat"><span>当前缺页率</span><b>${rate}</b></div>
+    <div class="stat"><span>完整运行缺页</span><b class="fault">${state.faults}</b></div>
+    <div class="stat"><span>完整运行缺页率</span><b>${fullRate}%</b></div>`;
+
+  const last = cursor > 0 ? steps[cursor - 1] : null;
+  if (!last) {
+    $("banner").innerHTML = `<div class="banner empty">页框初始为空，尚未执行任何访问。点击“单步”从第 1 次访问开始。</div>`;
+    $("frameCards").innerHTML = Array.from({length: nFrames}, (_, k) =>
+      `<div class="frame"><div class="slot">${algo === "lru" ? "LRU 位置 " + k : "槽位 " + k}</div><div class="page empty">空</div></div>`
+    ).join("");
+  } else {
+    const head = last.hit
+      ? `第 ${last.no} 次访问：页 <b>${last.page}</b> → <b>命中</b>，页框不变`
+      : `第 ${last.no} 次访问：页 <b>${last.page}</b> → <b>缺页</b>` +
+        (last.evicted !== null ? `，淘汰页 <b>${last.evicted}</b>` : "，装入空页框");
+    let extra = "";
+    if (algo === "fifo") {
+      const queue = last.order.map(k => last.frames[k]).filter(v => v !== null);
+      extra = `<br>FIFO 队列（队首 = 最早装入，下一个被淘汰）：<b>${queue.join(" → ")}</b>`;
+    } else if (algo === "lru") {
+      const recency = last.order.map(k => last.frames[k]).filter(v => v !== null);
+      extra = `<br>LRU 顺序（队首 = 最久未访问 → 队尾 = 最近访问）：<b>${recency.join(" → ")}</b>`;
+    } else {
+      extra = `<br>Clock 指针：<b>${last.ptr}</b> 号槽位　引用位：<b>${last.refs.map(r => r === null ? "–" : r).join(" ")}</b>　本次扫描：<b>${last.scans}</b> 次`;
+    }
+    $("banner").innerHTML = `<div class="banner ${last.hit ? "hit" : ""}">${head}${extra}</div>`;
+
+    if (algo === "lru") {
+      const pages = last.order.map(k => last.frames[k]);
+      $("frameCards").innerHTML = pages.map((p, k) =>
+        `<div class="frame"><div class="slot">LRU 位置 ${k}（${k === 0 ? "最久未用" : k === pages.length - 1 ? "最近使用" : "中间"}）</div>
+         <div class="page ${p === null ? "empty" : ""}">${p === null ? "空" : p}</div></div>`
+      ).join("") + Array.from({length: nFrames - pages.length}, (_, k) =>
+        `<div class="frame"><div class="slot">空页框</div><div class="page empty">空</div></div>`
+      ).join("");
+    } else {
+      $("frameCards").innerHTML = last.frames.map((p, k) => {
+        const isPtr = algo === "clock" && k === last.ptr;
+        const ref = algo === "clock" && p !== null ? `<div class="ref">引用位 ${last.refs[k]}</div>` : "";
+        const ptrTag = isPtr ? `<div class="ptr-tag">指针</div>` : "";
+        return `<div class="frame ${isPtr ? "ptr" : ""}">
+          <div class="slot">槽位 ${k}</div>
+          <div class="page ${p === null ? "empty" : ""}">${p === null ? "空" : p}</div>
+          ${ref}${ptrTag}
+        </div>`;
+      }).join("");
+    }
+  }
+
+  renderTrace(done);
+  renderCompare(seq, nFrames, algo);
+  renderMatrix(seq, nFrames, algo);
+}
+
+function renderTrace(done) {
+  const { steps, nFrames, algo, cursor } = state;
+  let cols = ["序号", "访问页", "结果", "被淘汰页"];
+  const frameHeads = [];
+  if (algo === "lru") {
+    for (let k = 0; k < nFrames; k++) frameHeads.push(`LRU${k}${k === 0 ? "（最久）" : k === nFrames - 1 ? "（最近）" : ""}`);
+  } else {
+    for (let k = 0; k < nFrames; k++) frameHeads.push(`槽位${k}`);
+  }
+  cols = cols.concat(frameHeads);
+  if (algo === "fifo") cols.push("队列（队首→队尾）");
+  if (algo === "clock") cols.push("引用位", "指针（后）", "扫描");
+  $("traceHint").textContent = algo === "lru"
+    ? "LRU 按最久未用到最近使用排列；命中不淘汰"
+    : (algo === "clock" ? "含页框、引用位、访问后指针与扫描次数" : "含页框、淘汰页与 FIFO 队列");
+
+  const thead = `<thead><tr>${cols.map(c => `<th>${c}</th>`).join("")}</tr></thead>`;
+  const rows = steps.map((s, idx) => {
+    const pending = idx >= cursor;
+    const resCell = pending ? "—" : (s.hit ? "命中" : "缺页");
+    const resCls = pending ? "" : (s.hit ? "res-hit" : "res-fault");
+    const tds = [];
+    tds.push(`<td>${s.no}</td>`);
+    tds.push(`<td class="mono">${s.page}</td>`);
+    tds.push(`<td class="${resCls}">${resCell}</td>`);
+    tds.push(`<td class="mono">${pending ? "—" : (s.evicted === null ? "—" : s.evicted)}</td>`);
+
+    if (algo === "lru") {
+      const ordered = s.order.map(k => s.frames[k]);
+      for (let k = 0; k < nFrames; k++) {
+        const v = ordered[k];
+        tds.push(`<td class="mono">${pending ? "—" : (v === undefined || v === null ? "·" : v)}</td>`);
+      }
+    } else {
+      for (let k = 0; k < nFrames; k++) {
+        tds.push(`<td class="mono">${pending ? "—" : (s.frames[k] === null ? "·" : s.frames[k])}</td>`);
+      }
+    }
+    if (algo === "fifo") {
+      const q = s.order.map(k => s.frames[k]).filter(v => v !== null);
+      tds.push(`<td class="mono">${pending ? "—" : q.join(" ")}</td>`);
+    }
+    if (algo === "clock") {
+      tds.push(`<td class="mono">${pending ? "—" : s.refs.map(r => r === null ? "–" : r).join(" ")}</td>`);
+      tds.push(`<td class="mono">${pending ? "—" : s.ptr}</td>`);
+      tds.push(`<td class="mono">${pending ? "—" : s.scans}</td>`);
+    }
+    const cls = [pending ? "pending" : (s.hit ? "hit" : "fault"), idx === cursor - 1 ? "current" : ""].join(" ").trim();
+    return `<tr class="${cls}">${tds.join("")}</tr>`;
+  }).join("");
+  $("trace").innerHTML = thead + `<tbody>${rows}</tbody>`;
+}
+
+function renderCompare(seq, nFrames, currentAlgo) {
+  const results = Object.keys(ALGO_NAME).map(a => {
+    const r = simulate(seq, nFrames, a);
+    return { key: a, faults: r.faults, hits: seq.length - r.faults, rate: (r.faults / seq.length * 100).toFixed(2) };
+  });
+  const minFault = Math.min(...results.map(r => r.faults));
+  $("compareHint").textContent = `${seq.length} 次访问 · ${nFrames} 页框`;
+  $("compare").innerHTML =
+    `<thead><tr><th>算法</th><th>缺页次数</th><th>缺页率</th><th>命中次数</th><th>结论</th></tr></thead><tbody>` +
+    results.map(r => {
+      const isCur = r.key === currentAlgo;
+      const min = r.faults === minFault;
+      return `<tr>
+        <td><b>${ALGO_NAME[r.key]}</b>${isCur ? '<span class="badge cur">当前</span>' : ""}</td>
+        <td class="mono"><b>${r.faults}</b></td>
+        <td class="mono">${r.rate}%</td>
+        <td class="mono">${r.hits}</td>
+        <td>${min ? '<span class="badge min">本页框最少</span>' : ""}</td>
+      </tr>`;
+    }).join("") + `</tbody>`;
+
+  renderAnomalyCards(seq, nFrames);
+}
+
+function sweepAll(seq) {
+  const out = {};
+  for (const a of Object.keys(ALGO_NAME)) {
+    out[a] = {};
+    for (const n of FRAME_LIST) out[a][n] = simulate(seq, n, a).faults;
+  }
+  return out;
+}
+
+function anomaliesFor(seq, algo) {
+  const sweep = sweepAll(seq)[algo];
+  const list = [];
+  for (const n of [3, 4, 5]) if (sweep[n] > sweep[n - 1]) list.push({ from: n - 1, to: n, before: sweep[n - 1], after: sweep[n] });
+  return { sweep: sweep, list: list };
+}
+
+function renderAnomalyCards(seq, nFrames) {
+  const cards = Object.keys(ALGO_NAME).map(a => {
+    const { sweep, list } = anomaliesFor(seq, a);
+    const base = `2～5 页框：${FRAME_LIST.map(n => sweep[n]).join(" → ")}`;
+    if (list.length) {
+      const text = list.map(x => `${x.from}→${x.to} 页框 ${x.before}→${x.after}`).join("；");
+      return `<div class="anomaly bad"><strong>${ALGO_NAME[a]}</strong>：检测到缺页上升<br>${text}<br><span style="color:var(--muted)">${base}</span></div>`;
+    }
+    return `<div class="anomaly ok"><strong>${ALGO_NAME[a]}</strong>：本序列 2～5 页框未出现上升<br><span style="color:var(--muted)">${base}</span></div>`;
+  }).join("");
+  $("anomalyCards").innerHTML = cards;
+}
+
+function renderMatrix(seq, nFrames, currentAlgo) {
+  const matrix = sweepAll(seq);
+  const minByFrame = {};
+  for (const n of FRAME_LIST) minByFrame[n] = Math.min(...Object.keys(ALGO_NAME).map(a => matrix[a][n]));
+
+  let head = `<thead><tr><th>页框数</th>${Object.keys(ALGO_NAME).map(a => `<th>${ALGO_NAME[a]}</th>`).join("")}<th>本行最少</th></tr></thead>`;
+  let rows = FRAME_LIST.map(n => {
+    const cells = Object.keys(ALGO_NAME).map(a => {
+      const f = matrix[a][n];
+      const rate = (f / seq.length * 100).toFixed(2);
+      const up = n > 2 && f > matrix[a][n - 1];
+      const min = f === minByFrame[n];
+      const sel = a === currentAlgo ? " sel" : "";
+      const bad = up ? ' style="background:#fff5f3"' : "";
+      return `<td class="cell${sel}"${bad}><b>${f}${up ? '<span class="badge up">↑</span>' : ""}${min ? '<span class="badge min">最少</span>' : ""}</b><span>${rate}%</span></td>`;
+    }).join("");
+    const minAlgos = Object.keys(ALGO_NAME).filter(a => matrix[a][n] === minByFrame[n]).map(a => ALGO_NAME[a]).join("/");
+    return `<tr class="${n === nFrames ? "cur" : ""}"><td><b>${n}</b>${n === nFrames ? '<span class="badge cur">当前</span>' : ""}</td>${cells}<td style="font-size:11.5px">${minAlgos}</td></tr>`;
+  }).join("");
+
+  $("matrix").innerHTML = head + `<tbody>${rows}</tbody>`;
+  const hasUp = FRAME_LIST.some(n => n > 2 && Object.keys(ALGO_NAME).some(a => matrix[a][n] > matrix[a][n - 1]));
+  $("matrixNote").innerHTML = hasUp
+    ? "表中“↑”表示该算法在页框数增加后缺页次数反而上升（异常）。缺页率 = 缺页次数 ÷ 本序列长度；同一单元格内只比较同一页框数的三种算法。"
+    : "本序列在 2～5 页框范围内三算法均未出现缺页上升；这仍是有限案例的观察，不能据此证明所有序列都单调。";
+}
+
+/* ================= 4. 保存 / 导出 ================= */
+const LS_KEY = "os-topic2-member5-last-v1";
+
+function buildResult() {
+  const { seq, nFrames, algo } = readInput();
+  const r = simulate(seq, nFrames, algo);
+  const sweep = sweepAll(seq);
+  const anomaly = {};
+  for (const a of Object.keys(ALGO_NAME)) anomaly[a] = anomaliesFor(seq, a).list;
+  return {
+    tool: "题目二 页面置换策略与缺页现象验证 · 成员五交互演示",
+    evidenceType: "离散程序模拟（单进程、页框初始为空、无 I/O 与页表开销，不是真实内核运行记录）",
+    caseId: currentCaseId,
+    exportedAt: new Date().toISOString(),
+    input: { referenceString: seq, frameCount: nFrames, algorithm: algo },
+    stats: {
+      faults: r.faults,
+      hits: seq.length - r.faults,
+      faultRate: r.faults / seq.length,
+      faultRatePercent: Number((r.faults / seq.length * 100).toFixed(2))
+    },
+    trace: r.steps.map(s => ({
+      no: s.no,
+      page: s.page,
+      result: s.hit ? "hit" : "fault",
+      evicted: s.evicted,
+      framesAfter: algo === "lru" ? s.order.map(k => s.frames[k]) : s.frames,
+      refBits: algo === "clock" ? s.refs : undefined,
+      clockPtr: algo === "clock" ? s.ptr : undefined,
+      scans: algo === "clock" ? s.scans : undefined
+    })),
+    compareSameFrame: Object.keys(ALGO_NAME).map(a => {
+      const x = simulate(seq, nFrames, a);
+      return { algorithm: a, faults: x.faults, hits: seq.length - x.faults, faultRatePercent: Number((x.faults / seq.length * 100).toFixed(2)) };
+    }),
+    sweep: FRAME_LIST.map(n => ({
+      frameCount: n,
+      faults: { fifo: sweep.fifo[n], lru: sweep.lru[n], clock: sweep.clock[n] },
+      anomalies: {
+        fifo: n > 2 && sweep.fifo[n] > sweep.fifo[n - 1],
+        lru: n > 2 && sweep.lru[n] > sweep.lru[n - 1],
+        clock: n > 2 && sweep.clock[n] > sweep.clock[n - 1]
+      }
+    })),
+    anomalies: anomaly
+  };
+}
+
+function saveLocal() {
+  try {
+    const payload = buildResult();
+    localStorage.setItem(LS_KEY, JSON.stringify(payload));
+    notice(`已保存到浏览器本地（${new Date().toLocaleString("zh-CN")}）：${payload.stats.faults} 次缺页，${payload.stats.faultRatePercent.toFixed(2)}%。`);
+  } catch (e) {
+    notice("浏览器禁止本地存储，请改用“导出结果 JSON”。", true);
+  }
+}
+
+function loadLocal() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (!raw) { notice("浏览器中没有上次保存的记录。", true); return; }
+    const d = JSON.parse(raw);
+    if (!d.input || !Array.isArray(d.input.referenceString)) throw new Error("bad saved data");
+    $("seq").value = d.input.referenceString.join(" ");
+    $("frames").value = String(d.input.frameCount);
+    $("algo").value = d.input.algorithm;
+    currentCaseId = d.caseId || "saved";
+    $("caseDesc").textContent = "已读取浏览器本地保存的输入与结果。";
+    const r = simulate(d.input.referenceString, d.input.frameCount, d.input.algorithm);
+    state = { seq: d.input.referenceString, nFrames: d.input.frameCount, algo: d.input.algorithm, steps: r.steps, faults: r.faults, cursor: d.input.referenceString.length };
+    notice(`已读取上次保存的输入（${d.exportedAt || "时间未知"}）。`);
+    render();
+  } catch (e) {
+    notice("上次保存的数据无法读取，已忽略。", true);
+  }
+}
+
+function exportJson() {
+  try {
+    const payload = buildResult();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `page-replacement-${payload.input.algorithm}-${payload.input.frameCount}frames.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    notice("已导出包含输入、逐次轨迹、同页框比较与 2～5 页框扫描的 JSON。");
+  } catch (e) {
+    notice(e.message, true);
+  }
+}
+
+/* ================= 5. 事件绑定 ================= */
+$("btnRun").addEventListener("click", runAll);
+$("btnStep").addEventListener("click", stepOnce);
+$("btnReset").addEventListener("click", resetRun);
+$("btnSave").addEventListener("click", saveLocal);
+$("btnLoad").addEventListener("click", loadLocal);
+$("btnExport").addEventListener("click", exportJson);
+
+document.querySelectorAll(".presets button").forEach(btn => {
+  btn.addEventListener("click", () => loadCase(btn.dataset.case));
+});
+
+["seq", "frames", "algo"].forEach(id => {
+  $(id).addEventListener("change", () => {
+    try {
+      const { seq, nFrames, algo } = readInput();
+      const r = simulate(seq, nFrames, algo);
+      state = { seq: seq, nFrames: nFrames, algo: algo, steps: r.steps, faults: r.faults, cursor: r.steps.length };
+      currentCaseId = "custom";
+      $("caseDesc").textContent = "自定义输入 / 参数：页框数 " + nFrames + "，算法 " + ALGO_NAME[algo] + "。";
+      notice("");
+      render();
+    } catch (e) {
+      notice(e.message, true);
+    }
+  });
+});
+
+$("caseDesc").textContent = CASES.belady3.desc;
+runAll();
+</script>
+</body>
+</html>
